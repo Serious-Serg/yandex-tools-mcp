@@ -227,17 +227,24 @@ async function runServer() {
 
       const data = await wordstatRequest('/v1/topRequests', body);
 
+      const topRequests = data.topRequests || [];
+
       return {
         content: [
           {
             type: 'text',
-            text: `Found ${data.topRequests.length} queries for "${phrase}":\n\n${data.topRequests
+            text: `Found ${topRequests.length} queries for "${phrase}":\n\n${topRequests
               .slice(0, 20)
               .map((r, i) => `${i + 1}. "${r.phrase}" — ${r.count.toLocaleString()} queries`)
               .join('\n')}`,
           },
         ],
-        structuredContent: data,
+        structuredContent: {
+          topRequests: topRequests.map((r) => ({
+            phrase: String(r.phrase),
+            count: typeof r.count === 'number' ? r.count : Number(r.count),
+          })),
+        },
       };
     },
   );
@@ -323,7 +330,7 @@ async function runServer() {
 
       const data = await wordstatRequest('/v1/dynamics', body);
 
-      const points = data.dynamics;
+      const points = data.dynamics || [];
       let trendText = '';
       if (points.length >= 2) {
         const first = points[0].count;
@@ -341,7 +348,12 @@ async function runServer() {
               .join('\n')}`,
           },
         ],
-        structuredContent: data,
+        structuredContent: {
+          dynamics: points.map((p) => ({
+            date: String(p.date),
+            count: typeof p.count === 'number' ? p.count : Number(p.count),
+          })),
+        },
       };
     },
   );
@@ -423,20 +435,21 @@ async function runServer() {
 
       const sorted = [...filteredData].sort((a, b) => b.count - a.count);
 
-      // Enrich with region names
-      const enriched = sorted.slice(0, limit).map((r) => ({
-        ...r,
+      const mapStrictRegionRow = (r) => ({
+        regionId: Number(r.regionId),
         regionName: regionsFlatCache.get(r.regionId)?.label || `Unknown (${r.regionId})`,
-      }));
+        count: typeof r.count === 'number' ? r.count : Number(r.count),
+        share: typeof r.share === 'number' ? r.share : Number(r.share),
+        affinityIndex: typeof r.affinityIndex === 'number' ? r.affinityIndex : Number(r.affinityIndex),
+      });
 
-      // Also get top by affinity for interesting insights
+      const enriched = sorted.slice(0, limit).map(mapStrictRegionRow);
+
+      // Also get top by affinity for interesting insights (text only; structuredContent uses volume list only)
       const topByAffinity = [...filteredData]
         .sort((a, b) => b.affinityIndex - a.affinityIndex)
         .slice(0, 5)
-        .map((r) => ({
-          ...r,
-          regionName: regionsFlatCache.get(r.regionId)?.label || `Unknown (${r.regionId})`,
-        }));
+        .map(mapStrictRegionRow);
 
       const filterNote = filterRegions?.length
         ? ` (filtered to ${filteredData.length} regions in specified areas)`
@@ -464,7 +477,7 @@ async function runServer() {
                 .join('\n'),
           },
         ],
-        structuredContent: { regions: enriched, topByAffinity },
+        structuredContent: { regions: enriched },
       };
     },
   );

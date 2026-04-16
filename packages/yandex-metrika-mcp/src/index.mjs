@@ -65,6 +65,17 @@ async function runServer() {
     };
   }
 
+  /** Normalize Metrica /stat/v1 `data` totals row across response shapes. */
+  function normalizeStatTotalsMetrics(data) {
+    const totals = data?.totals;
+    if (!Array.isArray(totals) || totals.length === 0) return [];
+    const first = totals[0];
+    if (Array.isArray(first)) return first;
+    if (typeof first === 'number') return [first];
+    if (Array.isArray(data?.data?.[0]?.metrics)) return data.data[0].metrics;
+    return [];
+  }
+
   const server = new McpServer({ name: 'yandex-metrika', version: '1.0.0' });
 
   // ============ Management Tools ============
@@ -160,14 +171,18 @@ async function runServer() {
 
       const data = await apiRequest(STAT_URL, `/data?${params}`);
 
-      const metrics = data.totals?.[0] || [];
-      const [visits, users, pageviews, bounceRate, avgDuration] = metrics;
+      const metrics = normalizeStatTotalsMetrics(data);
+      const visits = metrics[0] ?? 0;
+      const users = metrics[1] ?? 0;
+      const pageviews = metrics[2] ?? 0;
+      const bounceRate = metrics[3] ?? 0;
+      const avgDuration = metrics[4] ?? 0;
 
       return {
         content: [
           {
             type: 'text',
-            text: `Traffic Summary (${params.get('date1')} to ${params.get('date2')}):\n\n- Visits: ${visits?.toLocaleString() || 0}\n- Users: ${users?.toLocaleString() || 0}\n- Pageviews: ${pageviews?.toLocaleString() || 0}\n- Bounce rate: ${bounceRate ? (bounceRate * 100).toFixed(1) : 0}%\n- Avg session: ${avgDuration ? Math.round(avgDuration) : 0} seconds`,
+            text: `Traffic Summary (${params.get('date1')} to ${params.get('date2')}):\n\n- Visits: ${Number(visits || 0).toLocaleString()}\n- Users: ${Number(users || 0).toLocaleString()}\n- Pageviews: ${Number(pageviews || 0).toLocaleString()}\n- Bounce rate: ${bounceRate ? (Number(bounceRate) * 100).toFixed(1) : 0}%\n- Avg session: ${avgDuration ? Math.round(Number(avgDuration)) : 0} seconds`,
           },
         ],
         structuredContent: data,
