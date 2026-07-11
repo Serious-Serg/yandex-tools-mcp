@@ -1,7 +1,7 @@
 import readline from 'node:readline';
 
-const OAUTH_URL = 'https://oauth.yandex.com/authorize';
-const TOKEN_URL = 'https://oauth.yandex.com/token';
+const OAUTH_URL = 'https://oauth.yandex.ru/authorize';
+const TOKEN_URL = 'https://oauth.yandex.ru/token';
 
 function openBrowser(url) {
   const start = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
@@ -57,13 +57,21 @@ export async function runAuth() {
     console.error('  export YANDEX_CLIENT_ID=your_client_id');
     console.error('  export YANDEX_CLIENT_SECRET=your_client_secret');
     console.error('');
-    console.error('Then run: npx yandex-wordstat-mcp auth');
+    console.error(
+      'Get these from https://oauth.yandex.ru/client/new by creating an app with Yandex Direct API access.',
+    );
+    console.error('Required scopes: direct:api');
+    console.error('');
+    console.error('Then run: npx yandex-direct-mcp auth');
     process.exit(1);
   }
 
-  console.log('Starting OAuth flow...\n');
+  console.log('Starting OAuth flow for Yandex Direct...\n');
 
-  const authUrl = `${OAUTH_URL}?response_type=code&client_id=${clientId}`;
+  // force_confirm=yes makes Yandex show the consent screen every time, so re-authing
+  // after changing the app's permissions reliably reissues a token with the new scopes
+  // (otherwise Yandex may silently return the previous, stale-scope token).
+  const authUrl = `${OAUTH_URL}?response_type=code&client_id=${clientId}&force_confirm=yes`;
 
   console.log('Opening browser for authorization...');
   console.log("If browser doesn't open, visit this URL manually:\n");
@@ -93,16 +101,19 @@ export async function runAuth() {
     console.log(`
 {
   "mcpServers": {
-    "yandex-wordstat": {
+    "yandex-direct": {
       "command": "npx",
-      "args": ["-y", "yandex-wordstat-mcp"],
+      "args": ["-y", "yandex-direct-mcp"],
       "env": {
-        "YANDEX_WORDSTAT_TOKEN": "${token}"
+        "YANDEX_DIRECT_TOKEN": "${token}"
       }
     }
   }
 }
 `);
+    console.log(
+      'The server defaults to the SANDBOX environment. Set YANDEX_DIRECT_LIVE=1 to use production (real money).',
+    );
   } catch (err) {
     console.error('Failed to get token:', err);
     process.exit(1);
